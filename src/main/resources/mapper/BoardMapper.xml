@@ -1,0 +1,671 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+insert 문에서만 사용가능하다. 	
+useGeneratedKeys = "true" 는
+AUTO_INCREMENT로 생성된 id를
+MyBatis가 자동으로 가져오게 하는 옵션이다.	
+	
+keyProperty="id" 
+DB가 만든 AUTO_INCREMENT 값을
+Java 객체에 자동으로 넣어주는 설정이다.
+
+AUTO_INCREMENT 사용할때 되도록이면 쓰자
+언제 사용하냐?
+저장후 바로 상세 페이지 이동할때 
+댓글 저장을 위해 부모id를 넣어줄때
+REST API 응답으로 id 반환할때
+로그 기록에 생성 id 사용할때 사용
+-->
+
+<mapper namespace="com.example.project.mapper.BoardMapper">
+<insert id="insertByFreeBoard" parameterType="BoardVO" useGeneratedKeys = "true" keyProperty = "id"> 
+    insert into board
+    (
+        title,
+        content,
+        writer_id,
+        writer_name,
+        create_day,
+        update_day,
+        ip,
+        content_search,
+        files,
+        password,
+        file_password
+    )
+    values
+    (
+        #{title},
+        #{content},
+        #{writer_id},
+        #{writer_name},
+        now(),
+        now(),
+        #{ip},
+        #{content_search},
+        #{files},
+        #{password},
+        #{file_password}
+    )
+</insert>
+<update id="updateBoard">
+	update board
+	<set>
+		title = #{vo.title},
+		content = #{vo.content},
+		ip = #{vo.ip},
+		content_search = #{vo.content_search},
+		update_day = now(),
+		files = #{vo.files},
+		<!-- 게시글 비밀번호 -->
+		<choose>
+			<!-- 제거 -->
+			<when test="removeMap.boardPasswordRemove">
+				password = null,
+			</when>
+			<!-- 새 비밀번호 -->
+			<when test="vo.password != null and vo.password != ''">
+				password = #{vo.password},
+			</when>
+			<!-- 아무것도 안하면 기존 유지 -->
+		</choose>
+
+		<!-- 파일 비밀번호 -->
+		<choose>
+			<!-- 제거 -->
+			<when test="removeMap.filePasswordRemove">
+				file_password = null,
+			</when>
+			<!-- 새 비밀번호 -->
+			<when test="vo.file_password != null and vo.file_password != ''">
+				file_password = #{vo.file_password},
+			</when>
+			<!-- 아무것도 안하면 기존 유지 -->
+		</choose>
+	</set>
+	where id = #{vo.id}
+</update>
+
+<!--<update id="updateBoard">
+	update 
+	board 
+	set 
+	title = #{vo.title},
+	content = #{vo.content},
+	ip = #{vo.ip},
+	content_search = #{vo.content_search},
+	update_day = now(),
+	files = #{vo.files},
+	password = #{vo.password},
+    file_password = #{vo.file_password}
+	where id = #{vo.id}
+</update>-->
+
+<delete id="deleteBoard">
+	delete from board where id = #{id}
+</delete>
+
+<update id="addViewCount" parameterType="long">
+	update board set view_count = view_count + 1 where id = #{id} 
+</update>
+
+<select id="totalCount" parameterType="BaseSearchVO" resultType = "int">
+	select count(*) from board  <include refid="BoardWhere"/>
+</select>
+
+<select id="getBoard" parameterType="long" resultType = "BoardVO">
+	select * from board where id = #{id}
+</select>
+
+<select id="myReactionTotalCount" resultType="int">
+  select count(*)
+  from reaction
+  <include refid="ReactionWhere"/>
+</select>
+
+<select id="myReactionList" resultType="ReactionVO">
+  select 
+    id,
+    title,
+    writer_name,
+    type,
+    board_id,
+    create_day
+  from reaction r
+  <include refid="ReactionWhere"/>
+  <include refid="ReactionOrder"/>
+  limit #{vo.pageSize} offset #{vo.startIndex}
+</select>
+
+<sql id="ReactionWhere">
+  <where>
+    writer_id = #{vo.writer_id}
+    
+    <if test="vo.filter == 'like'">
+      and type = 'like'
+    </if>
+    <if test="vo.filter == 'dislike'">
+      and type = 'dislike'
+    </if>
+
+    <if test="vo.q != null and vo.q != ''">
+      <choose>
+        <when test="vo.qw == 'title'">
+          and title like concat('%', #{vo.q}, '%')
+        </when>
+        <when test="vo.qw == 'writer_name'">
+          and writer_name like concat('%', #{vo.q}, '%')
+        </when>
+        <otherwise>
+          and (
+            title like concat('%', #{vo.q}, '%')
+            or writer_name like concat('%', #{vo.q}, '%')
+          )
+        </otherwise>
+      </choose>
+    </if>
+
+  </where>
+</sql>
+
+
+<sql id="ReactionOrder">
+    order by
+    <choose>
+        <when test="vo.order == 'old'">
+            create_day asc, id desc
+        </when>
+        <otherwise>
+            id desc 
+        </otherwise>
+    </choose>
+</sql>
+
+<select id="myBoardList" resultType="BoardVO">
+	select  b.*, ifnull(c.comment_count, 0) as comment_count from
+		(select * from board
+		 <include refid="myBoardWhere"/>
+		) b
+	left join 
+		(select board_id , count(id) as comment_count from comment where parent_id = 0 group by board_id) c
+	on b.id = c.board_id
+  <include refid="myBoardOrder"/>
+  limit #{vo.pageSize} offset #{vo.startIndex}
+</select>
+
+<select id="myTotalCount"  resultType = "int">
+	select count(*) from board  <include refid="myBoardWhere"/>
+</select>
+
+<sql id="myBoardWhere">
+	<where>
+		 writer_id = #{writer_id}
+		 <if test="vo.q != null and vo.q != ''">
+            <choose>
+                <when test="vo.qw == 'title'">
+                    and title LIKE CONCAT('%', #{vo.q}, '%')
+                </when>
+                <when test="vo.qw == 'content'">
+                    and content_search LIKE CONCAT('%', #{vo.q}, '%')
+                </when>
+                <when test="vo.qw == 'writer_name'">
+                    and writer_name LIKE CONCAT('%', #{vo.q}, '%')
+                </when>
+                <otherwise>
+                    and (
+                        title LIKE CONCAT('%', #{vo.q}, '%')
+                        OR writer_name LIKE CONCAT('%', #{vo.q}, '%')
+                        OR content_search LIKE CONCAT('%', #{vo.q}, '%')
+                    )
+                </otherwise>
+            </choose>
+        </if>
+	</where>
+</sql>
+
+
+<select id="boardList" parameterType="BaseSearchVO" resultType="BoardVO">
+	select b.*, ifnull(c.comment_count, 0) as comment_count from
+		(select * from board
+			<include refid="BoardWhere"/>
+		) b
+	left join 
+		(select board_id , count(id) as comment_count from comment where parent_id = 0 group by board_id ) c
+	on b.id = c.board_id
+	<include refid="BoardOrder"/>
+	limit #{pageSize} offset #{startIndex}
+</select>
+
+<sql id="BoardWhere">
+	<where>
+		<if test="notice == true">
+		    and writer_id != -100
+		</if>
+		<if test= "q != null and q != ''">
+		<choose>
+			<when test = "qw == 'title'">
+				and  title LIKE CONCAT('%', #{q}, '%') 
+			</when>
+			<when test = "qw == 'content'">
+				and  content_search LIKE CONCAT('%', #{q}, '%') 
+			</when>
+			<when test = "qw == 'writer_name'">
+				and  writer_name LIKE CONCAT('%', #{q}, '%') 
+			</when>
+			 <otherwise>
+				 and (
+		             title LIKE CONCAT('%', #{q}, '%') 
+		             OR writer_name LIKE CONCAT('%', #{q}, '%')
+		             OR content_search LIKE CONCAT('%', #{q}, '%')
+	             )
+             </otherwise>
+         </choose>    
+		</if>
+	</where>
+</sql>
+<!-- 최신순 디폴트 -->
+<sql id="BoardOrder">
+    order by
+    <if test = "notice == false"> <!-- 공지사항 숨김이 false 일때 가장 앞에 오도록 만듬-->
+  		case when b.writer_id = -100 then 0 else 1 end,
+  	</if>
+    <choose>
+        <when test="order == 'old'">
+            b.create_day asc, b.id desc
+        </when>
+        <when test="order == 'comment'">
+            comment_count desc, b.id desc
+        </when>
+        <when test="order == 'view'">
+            b.view_count desc, b.id desc
+        </when>
+        <when test="order == 'like'">
+            b.like_count desc, b.id desc
+        </when>
+        <otherwise>
+            b.id desc 
+        </otherwise>
+    </choose>
+</sql>
+
+<!-- 최신순 디폴트 -->
+<sql id="myBoardOrder">
+    order by
+    <choose>
+        <when test="vo.order == 'old'">
+            b.create_day asc, b.id desc
+        </when>
+        <when test="vo.order == 'comment'">
+            comment_count desc, b.id desc
+        </when>
+        <when test="vo.order == 'view'">
+            b.view_count desc, b.id desc
+        </when>
+        <when test="vo.order == 'like'">
+            b.like_count desc, b.id desc
+        </when>
+        <otherwise>
+            b.id desc 
+        </otherwise>
+    </choose>
+</sql>
+
+<!--여기서 부터 -->
+<update id="increaseLike">
+    update board
+    set like_count = like_count + 1
+    where id = #{board_id}
+</update>
+
+<update id="decreaseLike">
+   update board
+	  set like_count = case 
+	    when like_count > 0 then like_count - 1 
+	    else 0 
+	  end
+  where id = #{board_id}
+</update>
+
+<update id="increaseDislike">
+    update board
+    set dislike_count = dislike_count + 1
+    where id = #{board_id}
+</update>
+
+<update id="decreaseDislike">
+    update board
+	  set dislike_count = case
+	    when dislike_count > 0 then dislike_count - 1
+	    else 0
+	  end
+  where id = #{board_id}
+</update>
+
+
+<select id ="findBoardWithReaction" resultType="BoardVO">
+	select 
+	b.* ,
+	case when r.type = 'LIKE'then true else false end as likeByMe,
+	case when r.type= 'DISLIKE' then true else false end as disLikeByMe
+	from board b 
+	left join 
+	reaction r 
+	on b.id = r.board_id
+	<if test="writer_id != 0">
+	    and r.writer_id = #{writer_id}
+	</if>
+	<if test="writer_id == 0 and anonymous_id != null">
+	    and r.anonymous_id = #{anonymous_id}
+	</if>
+	where b.id = #{board_id} 
+</select> <!--and r.writer_id = #{writer_id}-->
+
+<!--댓글-->
+<insert id="insertComment" useGeneratedKeys="true" keyProperty="vo.id">
+  insert into comment (board_id, writer_id,writer_name,ip,content, password, parent_id)
+  values (#{vo.board_id}, #{vo.writer_id},#{vo.writer_name},#{vo.ip}, #{vo.content}, #{vo.password}, #{vo.parent_id})
+</insert>
+
+<select id="checkAdminByBoardId">
+	select case 
+		when writer_id = -100 then 1
+		else 0
+	end
+	from board
+	where id = #{board_id}
+</select>
+
+<delete id="deleteComment">
+	delete from comment where id = #{comment_id} or parent_id = #{comment_id}
+</delete>
+
+<select id="getPassword" resultType="string">
+	select password from comment where id = #{comment_id}
+</select>
+
+<select id="getCommentList" resultType = "CommentVO">
+	select *
+	from comment
+	where board_id = #{vo.board_id} and parent_id = 0
+	<include refid="commentOrder"/>
+	limit #{vo.pageSize} offset #{vo.startIndex}
+</select>
+<sql id="commentOrder">
+    order by
+    <choose>
+        <when test="vo.order == 'true'">
+            id desc 
+        </when>
+        <otherwise>
+           id asc
+        </otherwise>
+    </choose>
+</sql>
+
+<select id ="getReplyComments" resultType = "CommentVO">
+	select * from comment where board_id = #{board_id}
+	and parent_id in
+	<foreach collection="idList" item="id" open="(" separator="," close = ")">
+		#{id}
+	</foreach>
+</select>
+
+<select id="getCommentById" resultType = "CommentVO">
+	select * from comment where id = #{comment_id}
+</select>
+
+<select id="getTotalComment" resultType = "int">
+	select count(*) from comment where board_id = #{vo.board_id} and parent_id = 0
+</select>
+
+<update id="plusCommentCount">
+	update board set comment_count = comment_count + 1 where id = #{board_id}
+</update>
+
+<update id="minusCommentCount">
+	update board set comment_count = comment_count - 1  where id = #{board_id}
+</update>
+
+
+<select id="getMyPage" resultType = "GoogleUserVO">
+	select * from google_login_user where id = #{user_id}
+</select>
+
+<!-- 알림 -->
+<select id="searchCommentPage" resultType="int">
+	select t.rnum from
+	(select row_number()over(order by create_day desc ,id desc) as rnum,id from comment c where board_id = #{board_id}) t
+	where t.id = #{comment_id}
+</select>
+
+<delete id="max100Notification">
+	delete from notification
+	where user_id = #{user_id}
+	order by create_day asc
+	limit 1
+</delete>
+
+<select id="searchPage" resultType="int">
+	select ceil(rnum/10) as page from 
+	(select row_number()over(order by create_day asc,id asc ) rnum , id from comment c where board_id = #{board_id}) t where id = #{comment_id}
+</select>
+
+<insert id = "insertByNotice" useGeneratedKeys="true" keyProperty="vo.id">
+ insert into notification(user_id,type,board_id,comment_id,sender_id,message) 
+ values(#{vo.user_id},#{vo.type},#{vo.board_id},#{vo.comment_id},#{vo.sender_id},#{vo.message})
+</insert>
+
+<select id="getBoardByBoardId" resultType="BoardVO">
+	select writer_id,title from board where id = #{board_id}
+</select>
+
+<select id="getWriterIdByCommentId" resultType="Long">
+	select writer_id from comment where id = #{comment_id}
+</select>
+
+<select id="getNoticeList" resultType="NotificationVO">
+	select * from notification where user_id = #{user_id}
+</select>
+
+<update id="updateIsRead">
+  UPDATE notification
+  SET is_read = 1
+  WHERE id = #{id}
+</update>
+
+<update id="updateNoticeReadByboardId">
+	update notification set is_read = 1 where board_id = #{board_id}
+</update>
+
+<select id="getParentIdComment" resultType="Long">
+	select parent_id from comment where id = #{id}
+</select>
+
+<select id="getNoticeListByUserId" resultType="NotificationVO">
+	select * from notification where user_id = #{user_id}
+</select>
+
+<update id="updateNoticeByUserId"> <!-- 모두 읽음 표시-->
+	update notification set is_read = 1 where user_id = #{user_id}
+</update>
+
+<delete id="allDeleteNoticeByUserId">
+	delete from notification where user_id = #{user_id}
+</delete>
+
+
+<select id="myCommentTotalCount">
+	select count(*) from comment c
+	<include refid="myCommentWhere"/>
+</select>
+
+<select id="myCommentList">
+	select * from comment c
+	<include refid="myCommentWhere"/>
+	<include refid="myCommentOrder"/>
+	limit #{vo.pageSize} offset #{vo.startIndex}
+</select>
+
+<sql id="myCommentWhere">
+	<where>
+	    <if test="vo.qw == 'parent'">
+	      and c.parent_id = 0
+	    </if>
+	    <if test="vo.qw == 'child'">
+	        and c.parent_id != 0
+	    </if>
+	    <if test="vo.q != null and vo.q != ''">
+	       and c.content like concat('%', #{vo.q}, '%')
+	    </if>
+	    <if test="vo.qw == 'childY'">
+	    	and exists ( select 1 from comment c2 where c2.parent_id = c.id ) and c.parent_id = 0
+	    </if>
+
+	    <if test="vo.qw == 'childN'">
+	    	and not exists ( select 1 from comment c2 where c2.parent_id = c.id ) and c.parent_id = 0
+	    </if>
+	   and c.writer_id = #{vo.writer_id}
+	</where>
+</sql>
+
+<!-- 최신순 디폴트 -->
+<sql id="myCommentOrder">
+    order by
+    <choose>
+        <when test="vo.order == 'old'">
+            c.create_day asc, c.id desc
+        </when>
+        <otherwise>
+            c.id desc 
+        </otherwise>
+    </choose>
+</sql>
+
+<delete id="deleteCommentList">
+	delete from comment where id = #{id}
+</delete>
+
+<delete id="allDeleteComment">
+	delete from comment where id = #{id} or parent_id = #{id}
+</delete>
+
+<select id="searchBoard" resultType="boolean">
+  select exists(select 1 from board where id = #{board_id})
+</select>
+
+<select id="getCommentWithChild" resultType="CommentVO">
+    select c.*, exists ( select 1 from comment where parent_id = c.id ) as child
+    from comment c
+    where c.id = #{id}
+</select>
+
+<update id="commentUpdateDelete">
+  update comment set content = '삭제된 댓글입니다.', deleted = 1,deleted_at = now() where id = #{id} and deleted = 0
+</update>
+
+<!--<select id = "hasOtherUser" resultType = "boolean">
+	select exists ( select 1  from comment c2 where c2.parent_id = c1.id and c2.writer_id != c1.writer_id)
+	from comment c1 
+	where c1.id = #{comment_id}
+</select>-->
+
+<!--반응기록 리스트 -->
+<select id= "getReactionData">
+	select board_id,type from reaction where id = #{reaction_id}
+</select>
+<delete id="deleteReactionList">
+	delete from reaction where id = #{reaction_id}
+</delete>
+
+<update id="updateReactionByBoardId">
+	update reaction set title = #{title} where board_id = #{board_id}
+</update>
+<!--반응기록 리스트 끝 -->
+
+
+
+<!--스케줄러-->
+<delete id="deleteReplyComment7day">
+	delete from comment  where parent_id != 0 and deleted = 1 and
+	<![CDATA[ deleted_at < now() - interval 7 day ]]>
+</delete>
+
+<!--<delete id="deleteOldParentComments1day">  
+	    delete from comment c
+	    where c.deleted = 1
+	    and not exists ( select 1 from comment child where child.parent_id = c.id)
+</delete>	-->
+
+<delete id="deleteOldParentComments1day">  
+	    delete c
+		from comment c
+		left join comment child on child.parent_id = c.id
+		where c.deleted = 1
+		and child.id is null
+</delete>	
+	
+<delete id="deleteOldChildComments7day">
+		delete c from comment c
+		join comment p on c.parent_id = p.id
+		where p.deleted = 1 and
+	<![CDATA[ p.deleted_at < now() - interval 7 day ]]>
+</delete>
+
+<!--<delete id="deleteOldParentComments7day">
+		delete from comment c
+		where deleted = 1
+		and
+	<![CDATA[ deleted_at < now() - interval 7 day ]]>
+		and not exists(select 1 from comment child where child.parent_id = c.id)
+</delete>-->
+
+<delete id="deleteOldParentComments7day">
+	  delete c
+	  from comment c
+	  left join comment child on child.parent_id = c.id
+	  where c.deleted = 1
+	  and <![CDATA[ c.deleted_at < now() - interval 7 day ]]>
+	  and child.id is null
+</delete>
+
+<update id ="softDeleteAnjelOldParentComments30days">
+	update comment
+	set deleted = 1,
+    	deleted_at = now()
+	where writer_id = 0 and parent_id = 0
+	and deleted = 0 and
+	<![CDATA[ create_day < now() - interval 30 day ]]>
+</update>
+
+<update id ="softDeleteUserOldParentComments180days">
+	update comment
+	set deleted = 1,
+    	deleted_at = now()
+	where writer_id != 0 and parent_id = 0
+	and deleted = 0 and
+	<![CDATA[ create_day < now() - interval 180 day ]]>
+</update>
+
+<delete id ="initVistCount">
+	delete from visit_table where
+	<![CDATA[ visit_date < curdate() - interval 10 day ]]>
+</delete>
+<!-- 스케줄러 끝-->
+
+<select id="checkWriter" resultType="long">
+    select writer_id from board where id = #{board_id}
+</select>
+
+<select id="getBoardPassword" resultType="string">
+    select password from board where id = #{board_id}
+</select>
+
+<select id="getBoardFilePassword" resultType="string">
+	select file_password from board where id = #{board_id} 
+</select>
+
+</mapper>

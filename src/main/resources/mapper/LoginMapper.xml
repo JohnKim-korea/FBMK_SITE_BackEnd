@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.project.mapper.LoginMapper">
+
+
+<select id="getUserVO" resultType="GoogleUserVO">
+	 select 
+        a.*,
+        (
+            select count(*)
+            from notification b
+            where b.user_id = a.id and b.is_read = 0
+        ) as is_read_count
+    from google_login_user a
+    where a.google_sub = #{sub}
+</select>
+
+<select id="getUserVoByUserId">
+	select 
+	    a.*,
+	    (
+	        select count(*)
+	        from notification b
+	        where b.user_id = a.id and b.is_read = 0
+	    ) as is_read_count
+	from google_login_user a
+	where a.id = #{user_id}
+</select>
+
+<insert id="insertUserInfo" useGeneratedKeys = "true" keyProperty = "id">
+	insert into google_login_user (google_sub, email, writer_name, picture,loginStatus)
+	  values
+	  (
+	    #{userVO.google_sub},
+	    #{userVO.email},
+	    #{userVO.writer_name},
+	    #{userVO.picture},
+	    #{userVO.loginStatus}
+	  )
+</insert>
+
+<update id="updateByUserIp">
+	update refresh_token set ip = #{ip} where user_id = #{user_id}
+</update>
+
+<select id="checkToken" resultType="RefreshTokenVO">
+	select * from refresh_token where user_id = #{user_id}
+</select>
+
+
+<insert id="insertToken" useGeneratedKeys = "true" keyProperty = "id">
+	 insert into refresh_token (user_id,user_pk,token, expiry_date,ip)
+	  values
+	  (
+	    #{vo.user_id},
+	    #{vo.user_pk},
+	    #{vo.token},
+	    #{vo.expiry_date},
+	    #{vo.ip}
+	  )
+</insert>
+
+<delete id="deleteTokenByUserId">
+ 	delete from refresh_token where user_pk = #{user_pk}
+</delete>
+
+<delete id="deleteToken">
+	delete from refresh_token where token = #{token}
+</delete>
+
+<!-- 회원탈퇴 -->
+<select id="getBoardListByUserId">
+ select * from board where writer_id = #{user_id}
+</select>
+
+<!-- 게시글 유지 (체크 할때) -->
+<update id="WithdrawalBoard">
+  update board 
+  set writer_id = -1, writer_name = '탈퇴한 사용자' 
+  where writer_id = #{user_id}
+</update>
+
+<update id="updateReactionByboardId">
+  update reaction set writer_name = '탈퇴한 사용자' where board_id = #{board_id}
+</update>
+
+<!-- 게시글 삭제 (체크 안할때) -->
+<delete id="WithdrawalBoardDelete">
+  delete from board where writer_id = #{user_id}
+</delete>
+
+<!-- 댓글 soft delete 자식이있으면-->
+<update id="WithdrawalCommentSoft">
+  update comment p
+  join comment c on c.parent_id = p.id
+  set p.deleted = 1,
+      p.content = '삭제된 댓글입니다.'
+  where p.writer_id = #{user_id}
+  and p.deleted = 0
+</update>
+
+<!-- 댓글 hard delete 자식없으면 c.id 가 널이됨-->
+<delete id="WithdrawalCommentHard">
+  delete p
+  from comment p
+  left join comment c on c.parent_id = p.id
+  where p.writer_id = #{user_id}
+  and c.id is null and p.deleted = 0
+</delete>
+
+
+<!-- board_id 들을 뽑고-->
+<select id= "searchReaction"> 
+  select board_id,type  from reaction where writer_id = #{user_id} 
+</select>
+
+<!-- 타입에 따라서 해당 사항 결정-->
+<update id="updateReactionLikeCount">
+	  update board 
+	  set like_count = case 
+	    when like_count > 0 then like_count - 1 
+	    else 0 
+	  end
+	  where id = #{board_id}
+</update>
+
+<update id="updateReactionDisLikeCount">
+	  update board 
+	  set dislike_count = case 
+	    when dislike_count > 0 then dislike_count - 1 
+	    else 0 
+	  end
+	  where id = #{board_id}
+</update>
+
+<!-- 리액션 테이블 삭제-->
+<delete id="WithdrawalReaction">
+  delete from reaction where writer_id = #{user_id}
+</delete>
+
+<!-- 알림 삭제 -->
+<delete id="WithdrawalNotice">
+  delete from notification where user_id = #{user_id}
+</delete>
+
+<!-- 유저 삭제 -->
+<delete id="WithdrawalUser">
+  delete from google_login_user where id = #{user_id}
+</delete>
+<!-- 회원 탈퇴 끝-->
+
+<!-- 게시판 존재 여부-->
+<select id="getBoardExist" resultType="boolean">
+	select exists(select 1 from board where writer_id = #{user_id}) as state from dual
+</select>
+
+<select id="checkSuspended" resultType="boolean">
+	SELECT EXISTS (
+	  SELECT 1
+	  FROM refresh_token r
+	  JOIN google_login_user u ON r.user_pk = u.id
+	  WHERE r.user_id = #{uuid}
+	    AND u.loginStatus = 'ACTIVE'
+	)
+</select>
+
+<!-- 이름 변경 -->
+<select id="checkName" resultType="boolean">
+	select count(*) > 0 from google_login_user where writer_name = #{name}
+</select>
+
+<update id= "updateNameByUser">
+	update google_login_user set writer_name = #{update_name} where id = #{user_id} 
+</update>
+
+<update id= "updateNameByComment">
+	update comment set writer_name = #{update_name} where writer_id = #{user_id} 
+</update>
+
+<update id= "updateNameByBoard">
+	update board set writer_name = #{update_name} where writer_id = #{user_id} 
+</update>
+
+<update id="removePasswordBykeepBoard">
+	update board
+	set
+		files = null,
+		password = null,
+		file_password = null
+	where id = #{board_id}
+</update>
+
+</mapper>

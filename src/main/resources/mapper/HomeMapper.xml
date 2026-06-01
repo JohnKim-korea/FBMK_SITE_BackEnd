@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.project.mapper.HomeMapper">  
+  
+  <select id="top5PopularBoard" resultType = "BoardVO">
+  	select * from board where writer_id != -100 order by (like_count - dislike_count) desc, view_count desc ,id desc limit 5
+  </select>
+  
+  <select id="top18LatestBoard" resultType = "Top18BoardVO">
+  	select * from board where writer_id != -100 order by id desc limit 18
+  </select>
+  
+  <select id="getUserCount" resultType = "int">
+  	select count(id) cnt from google_login_user
+  </select>
+  
+  <select id="getBoardCount" resultType = "int">
+  	select count(id) cnt from board where writer_id != -100
+  </select>
+  
+  <insert id="increaseVisitCount">
+  	insert into visit_table(visit_date,visit_count) values(curdate(),1) on duplicate key update visit_count = visit_count + 1
+  </insert>
+  
+  <select id="getCountVistUser" resultType = "int">
+  	select coalesce((select visit_count from visit_table where visit_date = curdate()),0) from dual
+  </select>
+  
+ </mapper>

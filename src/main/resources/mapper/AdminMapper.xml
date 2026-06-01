@@ -1,0 +1,308 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+  
+<mapper namespace="com.example.project.mapper.AdminMapper">
+  
+  <select id="findByAdminId" resultType="AdminUserVO">
+  	select * from adminUser where admin_id = #{admin_id}
+  </select>
+  
+  <select id="IpListCount" resultType="int">
+  	select count(*) from ipBlock_table
+  	<include refid="IpWhere"/>
+  </select>
+  
+  <select id="isBlockedIp" resultType="boolean">
+  	select exists (select 1 from ipBlock_table where ip = #{ip}) 
+  </select>
+  
+  <select id="getIpList" resultType="IpVO">
+  	select * from ipBlock_table
+  	<include refid="IpWhere"/>
+  	<include refid="IpOrder"/>
+	limit #{vo.pageSize} offset #{vo.startIndex}
+  </select>
+  
+  <sql id="IpOrder">
+    order by
+    <choose>
+        <when test="vo.order == 'old'">
+            create_day asc, id desc
+        </when>
+        <otherwise>
+            id desc 
+        </otherwise>
+    </choose>
+ </sql>
+  
+   <sql id="IpWhere">
+	<where>
+		<if test= "vo.q != null and vo.q != ''">
+		<choose>
+			<when test = "vo.qw == 'title'">
+				and  title LIKE CONCAT('%', #{vo.q}, '%') 
+			</when>
+			<when test = "vo.qw == 'content'">
+				and  content LIKE CONCAT('%', #{vo.q}, '%') 
+			</when>
+			<when test = "vo.qw == 'name'">
+				and  name LIKE CONCAT('%', #{vo.q}, '%') 
+			</when>
+			<when test="vo.qw == 'ip'">
+			    and ip LIKE CONCAT('%', #{vo.q}, '%')
+			</when>
+			 <otherwise>
+				 and (
+		             title LIKE CONCAT('%', #{vo.q}, '%') 
+		             OR name LIKE CONCAT('%', #{vo.q}, '%')
+		             OR content LIKE CONCAT('%', #{vo.q}, '%')
+		             OR ip LIKE CONCAT('%', #{vo.q}, '%')
+	             )
+             </otherwise>
+         </choose>    
+		</if>
+	</where>
+ </sql>
+ 
+ <select id="getMembersCount" resultType="int">
+ 	select count(*) from google_login_user u left join refresh_token r 
+ 	on u.id = r.user_pk
+   <include refid="userWhere"/>
+ </select>
+ 
+ <select id="getMembersData" resultType="MemberManagerVO">
+   select 
+      u.*, 
+      r.ip, 
+      case when r.user_pk is not null then 1 else 0 end as loginState,
+      r.create_at
+   from google_login_user u
+   left join refresh_token r 
+   on u.id = r.user_pk
+   <include refid="userWhere"/>
+   <include refid="userOrder"/>
+   limit #{vo.pageSize} offset #{vo.startIndex}
+</select>
+  
+ <sql id="userWhere">
+    <where>
+        <if test="vo.q != null and vo.q != ''">
+            <choose>
+                <when test="vo.qw == 'name'">
+                    and u.writer_name LIKE CONCAT('%', #{vo.q}, '%') 
+                </when>
+                <when test="vo.qw == 'ip'">
+                    and r.ip LIKE CONCAT('%', #{vo.q}, '%')
+                </when>
+                <otherwise>
+                    and (
+                        u.writer_name LIKE CONCAT('%', #{vo.q}, '%') 
+                        OR r.ip LIKE CONCAT('%', #{vo.q}, '%')
+                    )
+                </otherwise>
+            </choose>    
+        </if>
+    </where>
+ </sql>
+ 
+ <sql id="userOrder">
+    order by
+    <choose>
+        <when test="vo.order == 'old'">
+            u.create_day asc, u.id desc
+        </when>
+        <when test="vo.order == 'name'">
+            u.writer_name asc, u.id desc
+        </when>
+        <otherwise>
+            u.id desc 
+        </otherwise>
+    </choose>
+ </sql>
+ 
+ <update id="suspendedAccount">
+	update google_login_user set 
+	loginStatus = case when loginStatus = 'BAN' then 'ACTIVE' else 'BAN' end
+	where id in
+	<foreach collection="ids" item="id" open="(" separator="," close=")">
+	 #{id}
+	</foreach>
+ </update>
+
+ 
+ <delete id="deleteIpByIds">
+	  delete from ipBlock_table
+	  where id in
+	  <foreach collection="ids" item="id" open="(" separator="," close=")">
+	    #{id}
+	  </foreach>
+</delete>
+ 
+ <insert id="insertIp">
+  insert into ipBlock_table (
+    title,
+    name,
+    content,
+    ip
+  ) values (
+    #{vo.title},
+    #{vo.name},
+    #{vo.content},
+    #{vo.ip}
+  )
+</insert>
+
+<update id="updateIp">
+  update ipBlock_table
+  set
+    title = #{vo.title},
+    name = #{vo.name},
+    content = #{vo.content},
+    ip = #{vo.ip}
+  where id = #{vo.id}
+</update>
+
+<select id="getIpData">
+	select * from ipBlock_table where id = #{id}
+</select>
+  
+  <select id="allBoardListCount" resultType = "int">
+  	select count(*) from board
+  	<include refid="BoardWhere"/>
+  </select>
+  
+  <select id="AllBoardList" resultType="BoardVO">
+	select b.*, ifnull(c.comment_count, 0) as comment_count from
+		(select * from board
+		<include refid="BoardWhere"/>) b
+	left join 
+		(select board_id , count(id) as comment_count from comment where parent_id = 0 group by board_id ) c
+	on b.id = c.board_id
+	<include refid="BoardOrder"/>
+	limit #{vo.pageSize} offset #{vo.startIndex}
+  </select> 
+  
+  <sql id="BoardWhere">
+	<where>
+		<if test= "vo.q != null and vo.q != ''">
+		<choose>
+			<when test = "vo.qw == 'title'">
+				and  title LIKE CONCAT('%', #{vo.q}, '%') 
+			</when>
+			<when test = "vo.qw == 'content'">
+				and  content_search LIKE CONCAT('%', #{vo.q}, '%') 
+			</when>
+			<when test = "vo.qw == 'writer_name'">
+				and  writer_name LIKE CONCAT('%', #{vo.q}, '%') 
+			</when>
+			<when test="vo.qw == 'ip'">
+			    and ip LIKE CONCAT('%', #{vo.q}, '%')
+			</when>
+			 <otherwise>
+				 and (
+		             title LIKE CONCAT('%', #{vo.q}, '%') 
+		             OR writer_name LIKE CONCAT('%', #{vo.q}, '%')
+		             OR content_search LIKE CONCAT('%', #{vo.q}, '%')
+		             OR ip LIKE CONCAT('%', #{vo.q}, '%')
+	             )
+             </otherwise>
+         </choose>    
+		</if>
+	</where>
+ </sql>
+
+<!-- 최신순 디폴트 -->
+<sql id="BoardOrder">
+    order by
+    <choose>
+        <when test="vo.order == 'old'">
+            b.create_day asc, b.id desc
+        </when>
+        <when test="vo.order == 'comment'">
+            comment_count desc, b.id desc
+        </when>
+        <when test="vo.order == 'view'">
+            b.view_count desc, b.id desc
+        </when>
+        <when test="vo.order == 'like'">
+            b.like_count desc, b.id desc
+        </when>
+        <otherwise>
+            b.id desc 
+        </otherwise>
+    </choose>
+</sql>
+
+<insert id="insertNoticeByAdmin">
+  insert into notification(user_id, type, board_id, sender_id, message) 
+  values(#{vo.user_id}, 'admin', #{vo.board_id}, -100, #{vo.message})
+</insert>
+
+<select id="boardListByAdmin" resultType="BoardVO">
+  select id, writer_name, writer_id,title
+  from board 
+  where id in
+  <foreach collection="ids" item="id" open="(" separator="," close=")">
+    #{id}
+  </foreach>
+</select>
+
+<select id="commentListByAdmin" resultType="CommentVO">
+  select id, writer_name, writer_id
+  from comment 
+  where id in
+  <foreach collection="ids" item="id" open="(" separator="," close=")">
+    #{id}
+  </foreach>
+</select>
+
+<!--댓글 관리-->
+<select id="allCommentListCount">
+	select count(*) from comment c
+	<include refid="allCommentWhere"/>
+</select>
+
+<select id="allCommentList">
+	select * from comment c
+	<include refid="allCommentWhere"/>
+	<include refid="allCommentOrder"/>
+	limit #{vo.pageSize} offset #{vo.startIndex}
+</select>
+
+<sql id="allCommentWhere">
+	<where>
+	    <if test="vo.qw == 'parent'">
+	      and c.parent_id = 0
+	    </if>
+	    <if test="vo.qw == 'child'">
+	        and c.parent_id != 0
+	    </if>
+	    <if test="vo.q != null and vo.q != ''">
+	       and c.content like concat('%', #{vo.q}, '%')
+	    </if>
+	    <if test="vo.qw == 'childY'">
+	    	and exists ( select 1 from comment c2 where c2.parent_id = c.id ) and c.parent_id = 0
+	    </if>
+
+	    <if test="vo.qw == 'childN'">
+	    	and not exists ( select 1 from comment c2 where c2.parent_id = c.id ) and c.parent_id = 0
+	    </if>
+	</where>
+</sql>
+
+<!-- 최신순 디폴트 -->
+<sql id="allCommentOrder">
+    order by
+    <choose>
+        <when test="vo.order == 'old'">
+            c.create_day asc, c.id desc
+        </when>
+        <otherwise>
+            c.id desc 
+        </otherwise>
+    </choose>
+</sql>
+
+</mapper>

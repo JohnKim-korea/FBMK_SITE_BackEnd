@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.project.mapper.ReactionMapper">
+    <select id="r_find" resultType="ReactionVO">
+        select *
+        from reaction
+        where board_id = #{board_id}
+        <if test = "writer_id != 0"> <!-- 로그인 사용자-->
+          and writer_id = #{writer_id}
+    	</if>
+    	<if test = "writer_id == 0 and anonymous_id != null"><!-- 비로그인 사용자-->
+          and anonymous_id = #{anonymous_id}
+    	</if>
+    </select>
+  
+    <insert id="r_insert">
+        insert into reaction (board_id, writer_id, type, title, writer_name,anonymous_id)
+        values (#{board_id}, #{writer_id}, #{type},#{title},#{writer_name},#{anonymous_id})
+    </insert>
+
+    <delete id="r_delete">
+	    delete from reaction
+	    where board_id = #{board_id}
+	
+	    <if test="writer_id != 0">
+	        and writer_id = #{writer_id}
+	    </if>
+	
+	    <if test="writer_id == 0 and anonymous_id != null">
+	        and anonymous_id = #{anonymous_id}
+	    </if>
+	</delete>
+    
+    <update id="r_updateType">
+	    update reaction
+	    set type = #{type},
+	        title = #{title}
+	    where board_id = #{board_id}
+	
+	    <if test="writer_id != 0">
+	        and writer_id = #{writer_id}
+	    </if>
+	
+	    <if test="writer_id == 0 and anonymous_id != null">
+	        and anonymous_id = #{anonymous_id}
+	    </if>
+	</update>
+    
+    <delete id="deleteByBoardId">
+	    delete from reaction where board_id = #{board_id}
+	</delete>
+</mapper>
